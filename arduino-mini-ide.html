@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Mini Arduino IDE</title>
+<style>
+  :root{--bg:#1e1f24;--bg2:#26272e;--bg3:#2f3038;--fg:#e6e6e6;--dim:#9a9aa3;--acc:#00979d;--acc2:#00b5bd;--err:#e05555;--ok:#56c356;--warn:#e0a055;}
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,Segoe UI,Roboto,sans-serif;font-size:15px}
+  #app{display:flex;flex-direction:column;height:100%}
+  header{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--bg2);border-bottom:1px solid #000}
+  header .logo{background:var(--acc);color:#fff;font-weight:700;border-radius:6px;padding:3px 8px;font-size:13px}
+  header .fname{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font-size:13px}
+  header .dot{width:10px;height:10px;border-radius:50%;background:#666}
+  header .dot.on{background:var(--ok)}
+  .toolbar{display:flex;gap:6px;padding:7px 8px;background:var(--bg2);overflow-x:auto;border-bottom:1px solid #000}
+  button{background:var(--bg3);color:var(--fg);border:1px solid #444;border-radius:6px;padding:8px 12px;font-size:14px;white-space:nowrap}
+  button:active{background:#3a3b46}
+  button.primary{background:var(--acc);border-color:var(--acc2);color:#fff;font-weight:600}
+  button:disabled{opacity:.45}
+  #editorWrap{flex:1;display:flex;min-height:120px;position:relative;background:var(--bg)}
+  #gutter{width:44px;overflow:hidden;background:var(--bg2);color:#5b5c66;text-align:right;padding:8px 6px 8px 0;font:13px/1.45 ui-monospace,Consolas,monospace;user-select:none;white-space:pre}
+  #code{flex:1;resize:none;border:0;outline:0;background:var(--bg);color:var(--fg);padding:8px;font:13px/1.45 ui-monospace,Consolas,monospace;white-space:pre;overflow:auto;tab-size:2}
+  #bottom{height:34%;min-height:150px;display:flex;flex-direction:column;border-top:1px solid #000;background:var(--bg2)}
+  #tabs{display:flex;gap:2px;padding:4px 6px 0}
+  #tabs button{border-radius:6px 6px 0 0;border-bottom:0;font-size:13px;padding:6px 12px}
+  #tabs button.sel{background:var(--bg);color:#fff}
+  .pane{flex:1;display:none;flex-direction:column;min-height:0;background:var(--bg)}
+  .pane.sel{display:flex}
+  pre.log{flex:1;margin:0;overflow:auto;padding:8px;font:12px/1.4 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
+  #termCtl{display:flex;gap:6px;padding:6px;align-items:center;flex-wrap:wrap}
+  select,input[type=text]{background:var(--bg3);color:var(--fg);border:1px solid #444;border-radius:6px;padding:7px;font-size:14px}
+  #termIn{flex:1;min-width:120px}
+  #status{display:flex;align-items:center;gap:10px;padding:5px 10px;font-size:12px;color:var(--dim);background:var(--bg2);border-top:1px solid #000}
+  #pbar{flex:1;height:6px;background:var(--bg3);border-radius:3px;overflow:hidden}
+  #pbar>div{height:100%;width:0%;background:var(--acc);transition:width .15s}
+  dialog{background:var(--bg2);color:var(--fg);border:1px solid #555;border-radius:10px;max-width:92%;max-height:85%;overflow:auto}
+  dialog::backdrop{background:rgba(0,0,0,.6)}
+  dialog h3{margin-top:0}
+  dialog label{display:block;margin:10px 0 4px;color:var(--dim);font-size:13px}
+  dialog input[type=text]{width:100%}
+  .row{display:flex;gap:8px;margin-top:14px;justify-content:flex-end}
+  .err{color:var(--err)} .ok{color:var(--ok)} .warn{color:var(--warn)} .dim{color:var(--dim)}
+  #btnFold{margin-left:auto;padding:4px 10px;font-size:15px}
+  #bottom.collapsed{height:auto;min-height:0;flex:none}#bottom.collapsed .pane{display:none}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <span class="logo">Mini&nbsp;Arduino&nbsp;IDE</span>
+    <span class="fname" id="fname">sketch.ino</span>
+    <span class="dot" id="usbDot" title="USB"></span>
+    <button id="btnDoc" title="Documentation">&#128214;</button>
+    <button id="btnHelp">?</button>
+    <button id="btnCfg">&#9881;</button>
+  </header>
+  <div class="toolbar">
+    <button id="btnOpen">&#128194; Ouvrir</button>
+    <button id="btnNew">Nouveau</button>
+    <button id="btnSave">&#128190; Sauver</button>
+    <button id="btnHex">&#8681; .hex</button>
+    <button id="btnCompile">&#9881; Compiler</button>
+    <button id="btnUpload" class="primary">&#8679; T&eacute;l&eacute;verser</button>
+  </div>
+  <div id="editorWrap">
+    <div id="gutter">1</div>
+    <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+  </div>
+  <div id="bottom">
+    <div id="tabs">
+      <button id="tabLog" class="sel">Sortie</button>
+      <button id="tabTerm">Moniteur s&eacute;rie</button>
+      <button id="btnFold" title="R&eacute;duire/agrandir le panneau">&#9662;</button>
+    </div>
+    <div class="pane sel" id="paneLog"><pre class="log" id="log"></pre></div>
+    <div class="pane" id="paneTerm">
+      <pre class="log" id="term"></pre>
+      <div id="termCtl">
+        <select id="baud">
+          <option>300</option><option>1200</option><option>2400</option><option>4800</option>
+          <option selected>9600</option><option>19200</option><option>38400</option>
+          <option>57600</option><option>74880</option><option>115200</option><option>230400</option>
+        </select>
+        <button id="btnConnect">Connecter</button>
+        <input type="text" id="termIn" placeholder="Message &agrave; envoyer&hellip;">
+        <select id="eol"><option value="">aucune fin</option><option value="\n" selected>\n</option><option value="\r">\r</option><option value="\r\n">\r\n</option></select>
+        <button id="btnSend">Envoyer</button>
+        <button id="btnTermClear">Effacer</button>
+      </div>
+    </div>
+      </div>
+  <div id="status"><span id="statusTxt">Pr&ecirc;t.</span><div id="pbar"><div></div></div></div>
+</div>
+
+<dialog id="dlgCfg">
+  <h3>R&eacute;glages</h3>
+  <label>Serveur de compilation (POST {sketch:&hellip;} &rarr; {hex,&hellip;})</label>
+  <input type="text" id="cfgUrl">
+  <label><input type="checkbox" id="cfgVerify"> V&eacute;rifier la m&eacute;moire apr&egrave;s t&eacute;l&eacute;versement</label>
+  <label>Vitesse du bootloader (Uno/Optiboot&nbsp;: 115200&nbsp;; vieux Nano&nbsp;: 57600)</label>
+  <select id="cfgBaud"><option value="115200" selected>115200</option><option value="57600">57600</option></select>
+  <div class="row"><button id="btnCfgClose">Fermer</button></div>
+</dialog>
+
+<dialog id="dlgHelp">
+  <h3>Aide rapide</h3>
+  <div style="font-size:14px;line-height:1.55">
+    <p><b>Besoins :</b> Chrome sur la tablette, un c&acirc;ble/adaptateur <b>USB&nbsp;OTG</b> entre la tablette et l'Arduino&nbsp;Uno, et <b>internet pour compiler</b> (le flashage et le terminal fonctionnent hors ligne).</p>
+    <ol>
+      <li>Ouvrir ou &eacute;crire un sketch (.ino).</li>
+      <li><b>Compiler</b> : le code est envoy&eacute; au service de compilation, qui renvoie un .hex.</li>
+      <li>Brancher l'Uno en OTG, appuyer sur <b>T&eacute;l&eacute;verser</b>, choisir le p&eacute;riph&eacute;rique USB.</li>
+      <li>Onglet <b>Moniteur s&eacute;rie</b> &rarr; <b>Connecter</b> pour le terminal.</li>
+    </ol>
+    <p><b>Sauvegarde :</b> &laquo;&nbsp;Sauver&nbsp;&raquo; d&eacute;pose le .ino dans le dossier <i>T&eacute;l&eacute;chargements</i>. &laquo;&nbsp;&#8681; .hex&nbsp;&raquo; t&eacute;l&eacute;charge le programme compil&eacute;.</p>
+    <p><b>Chips USB support&eacute;s :</b> ATmega16u2 (Uno officiel), CH340/CH341, CP210x, FTDI, PL2303.</p>
+    <p><b>Astuce :</b> on peut aussi ouvrir directement un fichier <b>.hex</b> et le t&eacute;l&eacute;verser sans compiler.</p>
+    <p><b>Ouvrir ce fichier sur la tablette :</b> dans Chrome, tapez dans la barre d'adresse<br><code>file:///sdcard/Download/arduino-mini-ide.html</code><br>(puis ajoutez la page aux favoris).</p>
+    <p class="dim">Si le bouton T&eacute;l&eacute;verser reste gris&eacute;/erreur WebUSB&nbsp;: ouvrir ce fichier dans <b>Chrome</b> (pas Mi&nbsp;Browser), v&eacute;rifier le c&acirc;ble OTG.</p>
+    <p class="dim"><b>« Access denied » :</b> une autre appli retient le périphérique (terminal série, ArduinoDroid…) — fermez-la/désinstallez-la ; acceptez la permission USB d'Android quand elle s'affiche ; vérifier que l'option <b>OTG</b> est activée dans les paramètres Xiaomi ; puis débrancher/rebrancher.</p>
+  </div>
+  <div class="row"><button id="btnHelpClose">Fermer</button></div>
+</dialog>
+
+<input type="file" id="fileIn" accept=".ino,.pde,.txt,.hex,.c,.cpp,.h" style="display:none">
+
+<script>
+'use strict';
+/* ================= utilitaires ================= */
+const $=id=>document.getElementById(id);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const enc=new TextEncoder();
+function log(msg,cls){const l=$('log');const s=document.createElement('span');if(cls)s.className=cls;s.textContent=msg+'\n';l.appendChild(s);l.scrollTop=l.scrollHeight;}
+function setStatus(t){$('statusTxt').textContent=t;}
+function setProg(p){$('pbar').firstElementChild.style.width=p+'%';}
+
+/* ================= pilotes USB-série (WebUSB) ================= */
+function findIface(cfg,cls){
+  for(const i of cfg.interfaces)for(const a of i.alternates)
+    if(a.interfaceClass===cls)return{iface:i,alt:a};
+  return null;
+}
+function genericLayout(cfg){
+  for(const i of cfg.interfaces)for(const a of i.alternates){
+    let epIn=null,epOut=null;
+    for(const e of a.endpoints){
+      if(e.type==='bulk'&&e.direction==='in'&&!epIn)epIn=e;
+      if(e.type==='bulk'&&e.direction==='out'&&!epOut)epOut=e;
+    }
+    if(epIn&&epOut)return{claim:[i.interfaceNumber],alts:[{n:i.interfaceNumber,s:a.alternateSetting}],control:i.interfaceNumber,epIn,epOut};
+  }
+  throw new Error('Aucune interface série USB trouvée');
+}
+function cdcLayout(cfg){
+  const comm=findIface(cfg,2),data=findIface(cfg,10);
+  if(!comm||!data)throw new Error('Interface CDC-ACM introuvable');
+  let epIn=null,epOut=null;
+  for(const e of data.alt.endpoints){
+    if(e.type==='bulk'&&e.direction==='in'&&!epIn)epIn=e;
+    if(e.type==='bulk'&&e.direction==='out'&&!epOut)epOut=e;
+  }
+  if(!epIn||!epOut)throw new Error('Endpoints CDC absents');
+  return{claim:[comm.iface.interfaceNumber,data.iface.interfaceNumber],
+    alts:[{n:comm.iface.interfaceNumber,s:comm.alt.alternateSetting},{n:data.iface.interfaceNumber,s:data.alt.alternateSetting}],
+    control:comm.iface.interfaceNumber,epIn,epOut};
+}
+function lineCoding(baud){const b=new Uint8Array(7);new DataView(b.buffer).setUint32(0,baud,true);b[4]=0;b[5]=0;b[6]=8;return b;}
+
+const DRIVERS=[
+{ name:'CH340/CH341',
+  match:d=>d.vendorId===0x1a86&&[0x7523,0x5523,0x5512,0x7522].includes(d.productId),
+  layout:genericLayout,
+  async init(ctx,baud){
+    const out=(r,v,i,d)=>ctx.out('vendor','device',r,v,i,d);
+    const rd=(r,v,i,l)=>ctx.inn('vendor','device',r,v,i,l);
+    const setB=async b=>{const d=calcCh34xBaud(b);await out(0x9a,0x1312,d.factor);await out(0x9a,0x0f2c,d.divisor);};
+    try{await rd(0x5f,0,0,2);}catch(e){/* certains clones ne répondent pas au check version */}
+    await out(0xa1,0,0);await setB(9600);
+    await rd(0x95,0x2518,0,2);await out(0x9a,0x2518,0x00c3);
+    await rd(0x95,0x0706,0,2);
+    await out(0xa1,0x501f,0xd90a);await setB(9600);
+    await out(0xa4,0xffff,0);await rd(0x95,0x0706,0,2);
+    await setB(baud);await out(0x9a,0x2518,0x00c3);await out(0xa4,0xff9f,0);
+  },
+  async setBaud(ctx,baud){const d=calcCh34xBaud(baud);const out=(r,v,i)=>ctx.out('vendor','device',r,v,i);
+    await out(0x9a,0x1312,d.factor);await out(0x9a,0x0f2c,d.divisor);await out(0x9a,0x2518,0x00c3);},
+  async setSignals(ctx,s){const m=(s.rts?0x40:0)|(s.dtr?0x20:0);await ctx.out('vendor','device',0xa4,(~m)&0xffff,0);},
+},
+{ name:'CDC-ACM',
+  match:d=>(d.configurations||[]).some(c=>findIface(c,2)&&findIface(c,10)),
+  layout:cdcLayout,
+  async init(ctx,baud){
+    await ctx.out('class','interface',0x20,0,ctx.layout.control,lineCoding(baud));
+    await ctx.out('class','interface',0x22,0x0003,ctx.layout.control);
+  },
+  async setBaud(ctx,baud){await ctx.out('class','interface',0x20,0,ctx.layout.control,lineCoding(baud));},
+  async setSignals(ctx,s){const v=(s.dtr?1:0)|(s.rts?2:0);await ctx.out('class','interface',0x22,v,ctx.layout.control);},
+  async shutdown(ctx){await ctx.out('class','interface',0x22,0,ctx.layout.control);},
+},
+{ name:'CP210x',
+  match:d=>d.vendorId===0x10c4&&[0xea60,0xea70,0xea71].includes(d.productId),
+  layout:genericLayout,
+  async init(ctx,baud){
+    const ci=ctx.layout.control;
+    const req=(r,v,d)=>ctx.out('vendor','interface',r,v,ci,d);
+    const b=new Uint8Array(4);new DataView(b.buffer).setUint32(0,baud,true);
+    await req(0x00,0x0001);await req(0x07,0x0300);
+    await req(0x13,0,new Uint8Array(16));await req(0x1e,0,b);
+    await req(0x03,0x0800);await req(0x07,0x0301);await req(0x07,0x0302);
+  },
+  async setBaud(ctx,baud){const b=new Uint8Array(4);new DataView(b.buffer).setUint32(0,baud,true);
+    await ctx.out('vendor','interface',0x1e,0,ctx.layout.control,b);},
+  async setSignals(ctx,s){const bits=(s.dtr?0x01:0)|(s.rts?0x02:0);
+    await ctx.out('vendor','interface',0x07,0x0300|bits,ctx.layout.control);},
+  async shutdown(ctx){const ci=ctx.layout.control;
+    await ctx.out('vendor','interface',0x12,0x000f,ci);await ctx.out('vendor','interface',0x00,0x0000,ci);},
+},
+{ name:'FTDI',
+  match:d=>d.vendorId===0x0403&&[0x6001,0x6010,0x6011,0x6014,0x6015].includes(d.productId),
+  layout:genericLayout,
+  async init(ctx,baud){
+    const idx=ctx.layout.control+1;
+    const req=(r,v,i)=>ctx.out('vendor','device',r,v,i===undefined?idx:i);
+    await req(0x00,0x0000);await req(0x01,0x0300);await req(0x02,0x0000);
+    const b=calcFtdiBaud(baud);
+    const needIdx=[7,8,9].includes(ctx.device.deviceVersionMajor)||ctx.device.configuration.interfaces.length>1;
+    await req(0x03,b.value,needIdx?((b.frac<<8)|idx):b.frac);
+    await req(0x04,0x0008);await req(0x09,0x0006);await req(0x01,0x0101);await req(0x01,0x0202);
+  },
+  async setBaud(ctx,baud){const idx=ctx.layout.control+1;const b=calcFtdiBaud(baud);
+    await ctx.out('vendor','device',0x03,b.value,b.frac);},
+  async setSignals(ctx,s){const bits=(s.dtr?0x01:0)|(s.rts?0x02:0);
+    await ctx.out('vendor','device',0x01,0x0300|bits,ctx.layout.control+1);},
+  async shutdown(ctx){const i=ctx.layout.control+1;
+    await ctx.out('vendor','device',0x00,0x0001,i);await ctx.out('vendor','device',0x00,0x0002,i);},
+  transform(chunk,pkt){
+    if(chunk.length<2)return new Uint8Array(0);
+    const out=[];
+    for(let i=0;i<chunk.length;i+=pkt){const e=Math.min(i+pkt,chunk.length);
+      for(let j=Math.min(i+2,e);j<e;j++)out.push(chunk[j]);}
+    return Uint8Array.from(out);
+  },
+},
+{ name:'PL2303',
+  match:d=>d.vendorId===0x067b&&[0x2303,0x23a3,0x23b3,0x23c3,0x23d3,0x23e3,0x23f3].includes(d.productId),
+  layout:genericLayout,
+  async init(ctx,baud){
+    const d=ctx.device;let type='HXN';
+    if(d.productId===0x2303){
+      if(d.deviceClass===0x02)type='01';
+      else if(d.usbVersionMajor===2&&[3,5].includes(d.deviceVersionMajor)){
+        try{await ctx.inn('vendor','device',0x01,0x8080,0,1);type='T';}catch(e){type='HXN';}
+      }else if(d.usbVersionMajor!==2)type='HX';
+    }
+    const w=(req,val)=>ctx.out('vendor','device',type==='HXN'?0x80:0x01,val,req);
+    const r=(req,val)=>ctx.inn('vendor','device',type==='HXN'?0x81:0x01,val,req,1);
+    const clearHalt=async()=>{if(type==='HXN')await w(0x0007,0x0003);else{await w(0x0008,0);await w(0x0009,0);}};
+    await clearHalt();
+    if(type!=='HXN'){
+      await r(0x8484,0);await w(0x0404,0);await r(0x8484,0);await r(0x8383,0);
+      await r(0x8484,0);await w(0x0404,1);await r(0x8484,0);await r(0x8383,0);
+      await w(0x0000,1);await w(0x0001,0);await w(0x0002,type==='01'?0x24:0x44);
+    }
+    await ctx.out('class','interface',0x22,0,0);
+    if(type==='HXN')await w(0x000a,0x00ff);else await w(0x0000,0);
+    await ctx.out('class','interface',0x20,0,0,lineCoding(baud));
+    await clearHalt();
+    await ctx.out('class','interface',0x22,0x0003,0);
+  },
+  async setBaud(ctx,baud){await ctx.out('class','interface',0x20,0,0,lineCoding(baud));},
+  async setSignals(ctx,s){const v=(s.dtr?1:0)|(s.rts?2:0);await ctx.out('class','interface',0x22,v,0);},
+},
+];
+
+function calcCh34xBaud(baud){
+  let factor=Math.floor(1532620800/baud),ps=3;
+  while(factor>65520&&ps>0){factor>>=3;ps-=1;}
+  if(factor>65520)throw new Error('Baud non supporté: '+baud);
+  factor=65536-factor;ps|=0x80;
+  return{factor:(factor&0xff00)|ps,divisor:factor&0xff};
+}
+function calcFtdiBaud(baud){
+  let value,frac;
+  if(baud>=2500000){value=0;frac=0;}
+  else if(baud>=1750000){value=1;frac=0;}
+  else{
+    let n=Math.floor(48000000/baud);n=(n+1)>>1;frac=n&7;value=n>>3;
+    if(value>16383)throw new Error('Baud non supporté: '+baud);
+  }
+  let v=value,idx=0;
+  switch(frac){case 0:break;case 4:v|=16384;break;case 2:v|=32768;break;
+    case 1:v|=49152;break;case 3:idx=1;break;case 5:v|=16384;idx=1;break;
+    case 6:v|=32768;idx=1;break;case 7:v|=49152;idx=1;break;}
+  return{value:v,frac:idx};
+}
+
+/* ================= port série ================= */
+class UsbSerial{
+  constructor(){this.device=null;this.driver=null;this.opened=false;this.rx=[];this.waiters=[];this.onRx=null;this.termMode=false;}
+  async pick(){
+    if(!('usb'in navigator))throw new Error("WebUSB absent : utilisez Chrome sur Android.");
+    this.device=await navigator.usb.requestDevice({filters:[]});
+    return 'VID 0x'+this.device.vendorId.toString(16)+' PID 0x'+this.device.productId.toString(16);
+  }
+  async open(baud){
+    if(this.opened)return;
+    if(!this.device)await this.pick();
+    const d=this.device;
+    try{
+      if(!d.opened)await d.open();
+    }catch(e){
+      // autorisation perdue ou device retenu par une autre appli : oublier le handle
+      // pour que la prochaine tentative refasse une sélection propre
+      try{await d.forget();}catch(e2){}
+      this.device=null;
+      throw new Error(e.message+"\n→ Fermez toute appli USB/série (terminal, ArduinoDroid…),\n→ acceptez la boîte de dialogue « Autoriser l'accès USB »,\n→ débranchez/rebranchez la carte puis réessayez.");
+    }
+    if(!d.configuration){
+      const cfg=d.configurations&&d.configurations[0];
+      if(!cfg)throw new Error('Configuration USB illisible');
+      await d.selectConfiguration(cfg.configurationValue);}
+    if(!this.driver)this.driver=DRIVERS.find(dr=>{try{return dr.match(d);}catch(e){return false;}});
+    if(!this.driver){try{await d.close();}catch(e){}
+      throw new Error('Puce USB-série non reconnue (VID 0x'+d.vendorId.toString(16)+' PID 0x'+d.productId.toString(16)+')');}
+    const layout=this.driver.layout(d.configuration);
+    this.layout=layout;
+    this.claimed=[];
+    for(const n of[...new Set(layout.claim)]){
+      try{await d.claimInterface(n);}
+      catch(e){try{await d.releaseInterface(n);}catch(e2){}await d.claimInterface(n);}
+      this.claimed.push(n);}
+    for(const a of layout.alts)if(a.s!==0)await d.selectAlternateInterface(a.n,a.s);
+    this.ctx={device:d,layout,
+      out:(rt,rec,req,val,idx,data)=>d.controlTransferOut({requestType:rt,recipient:rec,request:req,value:val,index:idx},data&&data.buffer?new Uint8Array(data.buffer,data.byteOffset,data.byteLength):data),
+      inn:async(rt,rec,req,val,idx,len)=>{const r=await d.controlTransferIn({requestType:rt,recipient:rec,request:req,value:val,index:idx},len);
+        if(r.status!=='ok'||!r.data)throw new Error('Contrôle USB 0x'+req.toString(16)+' échoué');
+        return new Uint8Array(r.data.buffer,r.data.byteOffset,r.data.byteLength);}};
+    this.pktSize=Math.max(1,layout.epIn.packetSize||64);
+    await this.driver.init(this.ctx,baud);
+    this.opened=true;this.baud=baud;
+    this.rx.length=0;
+    this._pump();
+  }
+  async _pump(){
+    const d=this.device,ep=this.layout.epIn.endpointNumber;
+    while(this.opened){
+      try{
+        const r=await d.transferIn(ep,Math.max(this.pktSize,64));
+        if(!this.opened)break;
+        if(r.status==='stall'){await d.clearHalt('in',ep);continue;}
+        if(r.status!=='ok')continue;
+        if(r.data&&r.data.byteLength>0){
+          let c=new Uint8Array(r.data.buffer,r.data.byteOffset,r.data.byteLength);
+          if(this.driver.transform)c=this.driver.transform(c,this.pktSize);
+          if(c.length){
+            for(let i=0;i<c.length;i++)this.rx.push(c[i]);
+            if(this.rx.length>262144)this.rx.splice(0,this.rx.length-262144);
+            const w=this.waiters.splice(0);w.forEach(f=>f());
+            if(this.onRx)this.onRx(c);
+          }
+        }
+      }catch(e){if(this.opened){this.opened=false;if(this.onRx)this.onRx(null,e);}break;}
+    }
+  }
+  async write(data){
+    const u8=data instanceof Uint8Array?data:new Uint8Array(data);
+    const ep=this.layout.epOut.endpointNumber;
+    for(let off=0;off<u8.length;off+=4096){
+      const r=await this.device.transferOut(ep,u8.subarray(off,off+4096));
+      if(r.status!=='ok')throw new Error('Écriture USB échouée ('+r.status+')');
+    }
+  }
+  _wait(ms){return new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error('timeout série')),ms);this.waiters.push(()=>{clearTimeout(t);res();});});}
+  drain(){this.rx.length=0;}
+  async readByte(t=500){const end=Date.now()+t;while(!this.rx.length){const rem=end-Date.now();if(rem<=0)throw new Error('timeout série');await this._wait(rem);}return this.rx.shift();}
+  async readN(n,t=500){const end=Date.now()+t;const out=new Uint8Array(n);let i=0;
+    while(i<n){if(!this.rx.length){const rem=end-Date.now();if(rem<=0)throw new Error('timeout série');await this._wait(rem);continue;}
+      const k=Math.min(n-i,this.rx.length);for(let j=0;j<k;j++)out[i++]=this.rx.shift();}
+    return out;}
+  async setSignals(s){if(this.driver.setSignals)await this.driver.setSignals(this.ctx,s);}
+  async setBaud(baud){if(this.driver.setBaud)await this.driver.setBaud(this.ctx,baud);this.baud=baud;}
+  async close(){
+    this.opened=false;
+    try{if(this.driver.shutdown)await this.driver.shutdown(this.ctx);}catch(e){}
+    for(const n of(this.claimed||[]).slice().reverse()){try{await this.device.releaseInterface(n);}catch(e){}}
+    this.claimed=[];
+    try{await this.device.close();}catch(e){}
+  }
+}
+/* ---------- backend WebSerial (PC : Chrome/Edge desktop) ---------- */
+class WSerial{
+  constructor(){this.rx=[];this.waiters=[];this.termMode=false;this.onRx=null;this.opened=false;this.driver={name:'WebSerial'};}
+  async pick(){this.wsPort=await navigator.serial.requestPort();this.device=this.wsPort;return 'WebSerial (port COM)';}
+  async open(baud){
+    if(this.opened)return;
+    if(!this.wsPort)await this.pick();
+    await this.wsPort.open({baudRate:baud,dataBits:8,stopBits:1,parity:'none',bufferSize:262144,flowControl:'none'});
+    this.baud=baud;this.opened=true;this.rx.length=0;
+    this._pumpDone=this._pump();
+  }
+  async _pump(){
+    try{
+      const reader=this.wsPort.readable.getReader();
+      this._reader=reader;
+      try{
+        while(true){
+          const r=await reader.read();
+          if(r.done)break;
+          const c=r.value;
+          if(c&&c.length){
+            for(let i=0;i<c.length;i++)this.rx.push(c[i]);
+            if(this.rx.length>262144)this.rx.splice(0,this.rx.length-262144);
+            const w=this.waiters.splice(0);w.forEach(f=>f());
+            if(this.onRx)this.onRx(c);
+          }
+        }
+      }finally{try{reader.releaseLock();}catch(e){}this._reader=null;}
+    }catch(e){
+      if(this.opened&&!this._closing){this.opened=false;if(this.onRx)this.onRx(null,e);}
+    }
+  }
+  async write(data){
+    const u8=data instanceof Uint8Array?data:new Uint8Array(data);
+    if(!this._writer)this._writer=this.wsPort.writable.getWriter();
+    await this._writer.write(u8);
+  }
+  _wait(ms){return new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error('timeout série')),ms);this.waiters.push(()=>{clearTimeout(t);res();});});}
+  drain(){this.rx.length=0;}
+  async readByte(t=500){const end=Date.now()+t;while(!this.rx.length){const rem=end-Date.now();if(rem<=0)throw new Error('timeout série');await this._wait(rem);}return this.rx.shift();}
+  async readN(n,t=500){const end=Date.now()+t;const out=new Uint8Array(n);let i=0;
+    while(i<n){if(!this.rx.length){const rem=end-Date.now();if(rem<=0)throw new Error('timeout série');await this._wait(rem);continue;}
+      const k=Math.min(n-i,this.rx.length);for(let j=0;j<k;j++)out[i++]=this.rx.shift();}
+    return out;}
+  async setSignals(s){await this.wsPort.setSignals({dataTerminalReady:!!s.dtr,requestToSend:!!s.rts});}
+  async _closePort(){
+    this._closing=true;
+    try{if(this._reader)await this._reader.cancel();}catch(e){}
+    try{await Promise.race([this._pumpDone,sleep(300)]);}catch(e){}
+    try{if(this._writer){this._writer.releaseLock();this._writer=null;}}catch(e){}
+    try{await this.wsPort.close();}catch(e){}
+    this._closing=false;this.opened=false;
+  }
+  async setBaud(baud){
+    if(baud===this.baud)return;
+    // WebSerial ne change pas de débit à chaud : fermer/rouvrir
+    await this._closePort();
+    await sleep(50);
+    await this.open(baud);
+  }
+  async close(){await this._closePort();}
+}
+/* ---------- façade : WebUSB en priorité sur Android, WebSerial sur PC ---------- */
+class SerialFacade{
+  constructor(){this.impl=null;this._onRx=null;}
+  async pick(){
+    const android=/android/i.test(navigator.userAgent||'');
+    const order=[];
+    if(android){if('usb' in navigator)order.push(UsbSerial);if('serial' in navigator)order.push(WSerial);}
+    else{if('serial' in navigator)order.push(WSerial);if('usb' in navigator)order.push(UsbSerial);}
+    if(!order.length)throw new Error("Ni WebSerial ni WebUSB : utilisez Chrome ou Edge.");
+    const self=this;let lastErr=null;
+    for(const C of order){
+      try{
+        const impl=new C();
+        impl.onRx=(c,e)=>{if(self._onRx)self._onRx(c,e);};
+        const r=await impl.pick();
+        this.impl=impl;
+        return r;
+      }catch(e){lastErr=e;}
+    }
+    throw lastErr;
+  }
+  _n(){if(!this.impl)throw new Error('Port non choisi');return this.impl;}
+  get device(){return this.impl?this.impl.device:null;}
+  get driver(){return this.impl?this.impl.driver:{name:'?'};}
+  get opened(){return this.impl?this.impl.opened:false;}
+  get rx(){return this.impl?this.impl.rx:[];}
+  get termMode(){return this.impl?this.impl.termMode:false;}
+  set termMode(v){if(this.impl)this.impl.termMode=v;}
+  set onRx(f){this._onRx=f;}
+  get onRx(){return this._onRx;}
+  open(b){return this._n().open(b);}
+  write(d){return this._n().write(d);}
+  drain(){this._n().drain();}
+  readByte(t){return this._n().readByte(t);}
+  readN(n,t){return this._n().readN(n,t);}
+  setSignals(s){return this._n().setSignals(s);}
+  setBaud(b){return this._n().setBaud(b);}
+  close(){return this._n().close();}
+}
+const port=new SerialFacade();
+
+/* ================= hex intel ================= */
+function parseHex(text){
+  const mem={};let base=0,max=0;
+  for(const line of text.split(/\r?\n/)){
+    const l=line.trim();if(!l)continue;
+    if(l[0]!==':'||l.length<11)throw new Error('Ligne hex invalide: '+l.slice(0,20));
+    const len=parseInt(l.substr(1,2),16),addr=parseInt(l.substr(3,4),16),type=parseInt(l.substr(7,2),16);
+    if(l.length<11+len*2)throw new Error('Ligne hex tronquée');
+    if(type===0x00){const a=base+addr;for(let i=0;i<len;i++){mem[a+i]=parseInt(l.substr(9+i*2,2),16);if(a+i>max)max=a+i;}}
+    else if(type===0x01)break;
+    else if(type===0x04)base=parseInt(l.substr(9,4),16)<<16;
+    else if(type===0x02)base=parseInt(l.substr(9,4),16)<<4;
+  }
+  const data=new Uint8Array(max+1).fill(0xff);
+  for(const a in mem)data[a]=mem[a];
+  return data;
+}
+
+/* ================= STK500v1 / Optiboot ================= */
+const EOP=0x20;
+async function stkCmd(cmd,respLen=0,timeout=2000,label){
+  port.drain();
+  await port.write(new Uint8Array([...cmd,EOP]));
+  try{
+    const b0=await port.readByte(timeout);
+    if(b0!==0x14)throw new Error('Bootloader désynchronisé (reçu 0x'+(b0&0xff).toString(16)+')');
+    let data=null;
+    if(respLen)data=await port.readN(respLen,timeout);
+    const b1=await port.readByte(timeout);
+    if(b1!==0x10)throw new Error('Réponse bootloader invalide');
+    return data;
+  }catch(e){throw new Error((label?label+' — ':'')+e.message);}
+}
+async function stkSync(){
+  for(let i=0;i<30;i++){
+    port.drain();
+    await port.write(new Uint8Array([0x30,EOP]));
+    try{
+      const r=await port.readN(2,500);
+      if(r[0]!==0x14||r[1]!==0x10)continue;
+      // réponses tardives possibles en vol : laisser retomber, vider, puis confirmer sur canal propre
+      await sleep(600);port.drain();
+      await port.write(new Uint8Array([0x30,EOP]));
+      const r2=await port.readN(2,1500);
+      if(r2[0]===0x14&&r2[1]===0x10){
+        await sleep(200);
+        if(port.rx.length===0)return;   // silence après la réponse = canal aligné
+      }
+    }catch(e){}
+  }
+  throw new Error('no sync');
+}
+async function resetBoard(){
+  // séquence avrdude validée sur Uno R3 réel : la transition deassert->assert
+  // provoque le reset ; DTR doit RESTER asserté pendant toute la session,
+  // sinon le bootloader ne répond plus.
+  try{await port.setSignals({dtr:false,rts:false});}catch(e){}
+  await sleep(250);
+  try{await port.setSignals({dtr:true,rts:true});}catch(e){}
+  await sleep(60);
+}
+async function flashHex(hexText,verify,onPct){
+  const data=parseHex(hexText);
+  log('Firmware : '+data.length+' octets.','dim');
+  const baud=parseInt($('cfgBaud').value);
+  if(!port.device){
+    setStatus('Sélectionnez la carte…');
+    log('Périphérique choisi : '+await port.pick());
+  }
+  if(!port.opened){setStatus('Ouverture du port…');await port.open(baud);log('Connecté : '+port.driver.name);}
+  else{await port.setBaud(baud);}
+  port.termMode=false;
+  setStatus('Synchronisation…');onPct(2);
+  let ok=false;
+  for(let a=0;a<2&&!ok;a++){
+    await resetBoard();
+    try{await stkSync();ok=true;}
+    catch(e){if(a===0)log('Sync manquée — nouvel essai…','warn');}
+  }
+  if(!ok)throw new Error("Impossible de joindre le bootloader.\n→ Vérifiez le baud dans ⚙ (115200 Uno, 57600 vieux Nano)\n→ Ou appuyez sur RESET de la carte juste après « Téléverser »");
+  log('Bootloader synchronisé.','dim');
+  const sig=await stkCmd([0x75],3,2000,'signature');
+  const sigStr=[...sig].map(b=>b.toString(16).padStart(2,'0')).join(' ');
+  if(sig[0]===0x1e&&sig[1]===0x95&&sig[2]===0x0f)log('Signature ATmega328P : '+sigStr,'ok');
+  else log('Signature lue : '+sigStr+' (attendu 1e 95 0f pour Uno, on continue)','warn');
+  await stkCmd([0x42,0x86,0,0,1,1,1,1,3,0xff,0xff,0xff,0xff,0,0x80,4,0,0,0x80,0,0],0,2000,'options');
+  await stkCmd([0x50],0,2000,'mode prog');
+  const PAGE=128,pages=Math.ceil(data.length/PAGE);
+  setStatus('Écriture flash…');
+  for(let p=0;p<pages;p++){
+    const addr=p*PAGE;
+    await stkCmd([0x55,(addr>>1)&0xff,(addr>>9)&0xff],0,2000,'adresse');
+    const chunk=data.subarray(addr,Math.min(addr+PAGE,data.length));
+    const page=new Uint8Array(PAGE).fill(0xff);page.set(chunk);
+    await stkCmd([0x64,PAGE>>8,PAGE&0xff,0x46,...page],0,2000,'page '+(p+1)+'/'+pages);
+    onPct(4+Math.round(60*(p+1)/pages));
+  }
+  log('Écriture terminée ('+pages+' pages).','dim');
+  if(verify){
+    setStatus('Vérification…');
+    for(let p=0;p<pages;p++){
+      const addr=p*PAGE;
+      await stkCmd([0x55,(addr>>1)&0xff,(addr>>9)&0xff],0,2000,'adresse');
+      const rd=await stkCmd([0x74,PAGE>>8,PAGE&0xff,0x46],PAGE,3000,'lecture page '+(p+1));
+      const chunk=data.subarray(addr,Math.min(addr+PAGE,data.length));
+      for(let i=0;i<chunk.length;i++)if(rd[i]!==chunk[i])throw new Error('Vérif échouée @0x'+(addr+i).toString(16));
+      onPct(64+Math.round(33*(p+1)/pages));
+    }
+    log('Vérification OK.','ok');
+  }
+  await stkCmd([0x51],0,2000,'sortie prog');
+  onPct(100);
+  log('Téléversement terminé ✔ — « Connecter » (onglet Moniteur) pour le port série.','ok');
+}
+
+/* ================= compilation ================= */
+async function compileSketch(src){
+  const url=$('cfgUrl').value.trim();
+  setStatus('Compilation…');
+  const resp=await fetch(url,{method:'POST',mode:'cors',cache:'no-cache',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({sketch:src})});
+  if(!resp.ok)throw new Error('Serveur de compilation : HTTP '+resp.status);
+  const r=await resp.json();
+  if(r.stdout)$('log').appendChild(document.createTextNode(r.stdout));
+  if(r.stderr){const s=document.createElement('span');s.className='err';s.textContent=r.stderr;$('log').appendChild(s);}
+  $('log').scrollTop=$('log').scrollHeight;
+  if(!r.hex)throw new Error('Compilation échouée (voir messages ci-dessus)');
+  return r.hex;
+}
+
+/* ================= état UI ================= */
+let curName='sketch.ino',dirty=false,lastHex=null,hexFromFile=null,busy=false;
+const DEFAULT_SKETCH=
+`// Blink — exemple minimal
+void setup() {
+  pinMode(LED_BUILTIN, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(LED_BUILTIN, HIGH);
+  delay(500);
+  digitalWrite(LED_BUILTIN, LOW);
+  delay(500);
+}
+`;
+$('code').value=DEFAULT_SKETCH;
+
+function setBusy(b){busy=b;
+  for(const id of['btnOpen','btnNew','btnSave','btnHex','btnCompile','btnUpload','btnConnect','btnSend'])$(id).disabled=b;
+  if(!b)setProg(0);
+}
+function refreshName(){$('fname').textContent=curName+(dirty?' *':'');}
+
+/* ---- éditeur : numéros de ligne + tab ---- */
+const code=$('code'),gutter=$('gutter');
+function updateGutter(){const n=code.value.split('\n').length;let s='';for(let i=1;i<=n;i++)s+=i+'\n';gutter.textContent=s;gutter.scrollTop=code.scrollTop;}
+code.addEventListener('input',()=>{dirty=true;lastHex=null;refreshName();updateGutter();});
+code.addEventListener('scroll',()=>{gutter.scrollTop=code.scrollTop;});
+code.addEventListener('keydown',e=>{
+  if(e.key==='Tab'){e.preventDefault();
+    const s=code.selectionStart;code.setRangeText('  ',s,code.selectionEnd,'end');code.dispatchEvent(new Event('input'));}
+});
+updateGutter();
+
+/* ---- onglets ---- */
+function selTab(t){$('bottom').classList.remove('collapsed');$('btnFold').innerHTML='&#9662;';
+  $('tabLog').classList.toggle('sel',t==='log');$('tabTerm').classList.toggle('sel',t==='term');
+  $('paneLog').classList.toggle('sel',t==='log');$('paneTerm').classList.toggle('sel',t==='term');}
+$('tabLog').onclick=()=>selTab('log');
+$('tabTerm').onclick=()=>selTab('term');
+$('btnFold').onclick=()=>{const b=$('bottom');b.classList.toggle('collapsed');$('btnFold').innerHTML=b.classList.contains('collapsed')?'&#9654;':'&#9662;';};
+
+/* ---- fichiers ---- */
+$('btnNew').onclick=()=>{if(dirty&&!confirm('Sketch non sauvegardé : continuer ?'))return;
+  code.value=DEFAULT_SKETCH;curName='sketch.ino';dirty=false;lastHex=null;hexFromFile=null;refreshName();updateGutter();};
+$('btnOpen').onclick=()=>$('fileIn').click();
+$('fileIn').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  const txt=await f.text();
+  if(/\.hex$/i.test(f.name)){
+    hexFromFile=txt;lastHex=txt;curName=f.name;dirty=false;
+    log('Fichier .hex chargé : '+f.name+' — « Téléverser » l’enverra tel quel.','ok');
+    setStatus('Hex prêt : '+f.name);
+  }else{
+    code.value=txt;curName=f.name;dirty=false;lastHex=null;hexFromFile=null;updateGutter();
+    log('Ouvert : '+f.name);
+  }
+  refreshName();e.target.value='';
+});
+function download(name,content){
+  const b=new Blob([content],{type:'text/plain'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;
+  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);
+}
+$('btnSave').onclick=()=>{download(curName.replace(/\.[^.]+$/,'')+'.ino',code.value);dirty=false;refreshName();
+  log('Sauvegardé dans Téléchargements : '+curName,'dim');};
+$('btnHex').onclick=()=>{if(!lastHex){log('Pas de .hex : compilez d’abord (ou ouvrez un .hex).','warn');return;}
+  download(curName.replace(/\.[^.]+$/,'')+'.hex',lastHex);};
+
+/* ---- compiler ---- */
+$('btnCompile').onclick=async()=>{if(busy)return;setBusy(true);
+  try{lastHex=await compileSketch(code.value);hexFromFile=null;
+    log('Compilation OK — '+parseHex(lastHex).length+' octets.','ok');setStatus('Compilé ✔');}
+  catch(e){log('Erreur : '+e.message,'err');setStatus('Erreur compilation');}
+  setBusy(false);};
+
+/* ---- téléverser ---- */
+$('btnUpload').onclick=async()=>{if(busy)return;setBusy(true);selTab('log');
+  try{
+    if(!port.device){setStatus('Sélectionnez la carte…');log('Périphérique choisi : '+await port.pick());}
+    if(!lastHex){
+      if(hexFromFile){lastHex=hexFromFile;}
+      else{log('Compilation…','dim');lastHex=await compileSketch(code.value);}
+    }
+    await flashHex(lastHex,$('cfgVerify').checked,setProg);
+    setStatus('Téléversé ✔');
+  }catch(e){
+    log('Erreur : '+e.message,'err');setStatus('Échec téléversement');
+  }
+  setBusy(false);};
+
+/* ---- moniteur série ---- */
+const dec=new TextDecoder();
+port.onRx=(chunk,err)=>{
+  if(err){log('Lecture série interrompue : '+(err.message||err),'err');$('usbDot').classList.remove('on');return;}
+  if(port.termMode){
+    const t=$('term');t.textContent+=dec.decode(chunk,{stream:true});
+    if(t.textContent.length>200000)t.textContent=t.textContent.slice(-100000);
+    t.scrollTop=t.scrollHeight;
+  }
+};
+$('btnConnect').onclick=async()=>{if(busy)return;
+  if(port.opened){ // bascule en mode terminal sans rouvrir si possible
+    try{await port.setBaud(parseInt($('baud').value));}catch(e){}
+    port.drain();port.termMode=true;$('usbDot').classList.add('on');selTab('term');
+    setStatus('Terminal @ '+$('baud').value);return;
+  }
+  setBusy(true);
+  try{
+    if(!port.device)log('Périphérique choisi : '+await port.pick());
+    await port.open(parseInt($('baud').value));
+    log('Connecté : '+port.driver.name);
+    port.drain();port.termMode=true;$('usbDot').classList.add('on');selTab('term');
+    setStatus('Terminal @ '+$('baud').value);
+  }catch(e){log('Erreur : '+e.message,'err');}
+  setBusy(false);};
+$('btnSend').onclick=async()=>{
+  if(!port.opened){log('Port non connecté — appuyez sur Connecter.','warn');return;}
+  const v=$('termIn').value+$('eol').value.replace(/\\n/g,'\n').replace(/\\r/g,'\r');
+  try{await port.write(enc.encode(v));}catch(e){log('Erreur envoi : '+e.message,'err');}};
+$('termIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('btnSend').click();});
+$('btnTermClear').onclick=()=>{$('term').textContent='';};
+
+/* ---- réglages / aide ---- */
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+$('cfgUrl').value=store.get('mard.url')||'https://hexi.wokwi.com/build';
+$('cfgVerify').checked=store.get('mard.verify')==='1';
+$('cfgBaud').value=store.get('mard.baud')||'115200';
+$('btnCfg').onclick=()=>$('dlgCfg').showModal();
+$('btnCfgClose').onclick=()=>{
+  store.set('mard.url',$('cfgUrl').value);
+  store.set('mard.verify',$('cfgVerify').checked?'1':'0');
+  store.set('mard.baud',$('cfgBaud').value);
+  $('dlgCfg').close();};
+$('btnDoc').onclick=()=>{location.href='arduino-doc.html';};
+$('btnHelp').onclick=()=>$('dlgHelp').showModal();
+$('btnHelpClose').onclick=()=>$('dlgHelp').close();
+
+/* ---- avertissements initiaux ---- */
+if(!('usb'in navigator))log('⚠ WebUSB non disponible : ouvrez ce fichier avec Chrome/Edge. Le flashage et le terminal ne fonctionneront pas.','err');
+if(!window.isSecureContext)log('⚠ Contexte non sécurisé : ouvrez le fichier via file:// ou http://localhost.','warn');
+log('Mini Arduino IDE prêt. Ouvrez un sketch ou branchez votre Uno.','dim');
+
+</script>
+</body>
+</html>
