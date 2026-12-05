@@ -765,6 +765,24 @@ if(!('usb'in navigator))log('⚠ WebUSB non disponible : ouvrez ce fichier avec 
 if(!window.isSecureContext)log('⚠ Contexte non sécurisé : ouvrez le fichier via file:// ou http://localhost.','warn');
 log('Mini Arduino IDE prêt. Ouvrez un sketch ou branchez votre Uno.','dim');
 
+/* ---- chargement d'un sketch via l'URL (?sketch=nom.ino ou ?src=url) ---- */
+(async()=>{
+  const q=new URLSearchParams(location.search);
+  const sk=q.get('sketch'),src=q.get('src');
+  const url=src||(sk?'https://raw.githubusercontent.com/Leodini1900/JI-ENERGIE/main/'+encodeURIComponent(sk):null);
+  if(!url)return;
+  try{
+    log('Chargement du sketch : '+url,'dim');
+    const r=await fetch(url);
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const t=await r.text();
+    if(dirty&&!confirm('Remplacer le sketch courant ?'))return;
+    code.value=t;curName=(src?src.split('/').pop().split('?')[0]:sk)||'sketch.ino';
+    dirty=false;lastHex=null;hexFromFile=null;refreshName();updateGutter();
+    log('Sketch chargé depuis le lien : '+curName,'ok');setStatus('Sketch chargé : '+curName);
+  }catch(e){log('Impossible de charger le sketch : '+e.message,'warn');}
+})();
+
 </script>
 </body>
 </html>
